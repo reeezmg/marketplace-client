@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router'
 import { RouteRecordRaw } from '@ionic/vue'
+import { Preferences } from '@capacitor/preferences'
 
 // ✅ STATIC IMPORTS (NO lazy loading)
 import Login from '@/views/Login.vue'
@@ -24,6 +25,8 @@ import MarketplaceDeclaration from '@/views/MarketplaceDeclaration.vue'
 import OrderTryPack from '@/views/OrderTryPack.vue'
 import KnowMore from '@/components/KnowMore.vue'
 import NearbyShops from '@/views/NearbyShops.vue'
+
+const GUEST_SKIP_KEY = 'markit:guestSkippedLogin'
 
 const routes: Array<RouteRecordRaw> = [
   {
@@ -66,37 +69,37 @@ const routes: Array<RouteRecordRaw> = [
     path: '/account',
     name: 'account',
     component: Account,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/account/profile',
     name: 'account-profile',
     component: Profile,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/account/address/:redirect?',
     name: 'account-address',
     component: Address,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/account/address/add/:redirect?',
     name: 'account-address-add',
     component: AddAddress,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/account/address/edit/:addressId/:redirect?',
     name: 'account-address-edit',
     component: EditAddress,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/order-success',
     name: 'order-success',
     component: OrderSuccess,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/ordersuccess',
@@ -106,13 +109,13 @@ const routes: Array<RouteRecordRaw> = [
     path: '/account/order-history',
     name: 'account-order-history',
     component: OrderHistory,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/account/order-history/:id',
     name: 'account-order-history-detail',
     component: OrderTryDetails,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/account/orderhistory',
@@ -126,13 +129,13 @@ const routes: Array<RouteRecordRaw> = [
     path: '/account/privacy-policy',
     name: 'account-privacy-policy',
     component: PrivacyPolicy,
-    meta: { requiresAuth: false }
+    meta: { public: true }
   },
   {
     path: '/account/terms-of-use',
     name: 'account-terms-of-use',
     component: TermsOfUse,
-    meta: { requiresAuth: false }
+    meta: { public: true }
   },
   {
     path: '/account/about-us',
@@ -156,7 +159,7 @@ const routes: Array<RouteRecordRaw> = [
     path: '/pack/:id',
     name: 'pack',
     component: OrderTryPack,
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: true }
   },
   {
     path: '/know-more',
@@ -185,16 +188,32 @@ const router = createRouter({
   routes,
 })
 
-// ✅ Auth Guard
-router.beforeEach((to, from, next) => {
-  const isAuth = !!localStorage.getItem('token')
-
-  if (to.meta.requiresAuth && !isAuth) {
-    return next('/login')
-  }
+// Auth Guard
+router.beforeEach(async (to, from, next) => {
+  const { value: token } = await Preferences.get({ key: 'token' })
+  const isAuth = !!token
+  const hasGuestSkip = sessionStorage.getItem(GUEST_SKIP_KEY) === '1'
+  const isGuestBrowsingAddressPicker =
+    to.name === 'account-address-add' && String(to.params.redirect || '') === 'nearby'
 
   if (to.meta.guestOnly && isAuth) {
     return next('/')
+  }
+
+  if (to.meta.public) {
+    return next()
+  }
+
+  if (!isAuth && to.name !== 'login' && !hasGuestSkip) {
+    return next('/login')
+  }
+
+  if (!isAuth && hasGuestSkip && isGuestBrowsingAddressPicker) {
+    return next()
+  }
+
+  if (to.meta.requiresAuth && !isAuth) {
+    return next('/login')
   }
 
   next()

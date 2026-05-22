@@ -214,6 +214,11 @@
             <span>&#8377; {{ pendingCancellationFees.toFixed(2) }}</span>
           </div>
 
+          <div v-if="allReturnFee > 0" class="flex justify-between text-sm mb-2 text-orange-700">
+            <span>All-Return Fee</span>
+            <span>&#8377; {{ allReturnFee.toFixed(2) }}</span>
+          </div>
+
           <div class="border-t mt-3 pt-3 flex justify-between font-semibold text-gray-900">
             <span>Total</span>
             <span>₹ {{ summary.total }}</span>
@@ -254,14 +259,15 @@
           <ion-button class="pack-cancel-btn"
             fill="outline"
             color="danger"
-            :disabled="isCancelling"
+            :disabled="isCancelling || isSubmittingPayment"
             @click="cancelOrder">
             Cancel
           </ion-button>
           <ion-button class="pack-pay-btn"
-            :disabled="!allDecided || !canPay"
+            :disabled="!allDecided || !canPay || isSubmittingPayment"
             @click="proceed">
-            Proceed to Payment
+            <ion-spinner v-if="isSubmittingPayment" name="crescent" class="pack-pay-spinner" />
+            <span>{{ isSubmittingPayment ? 'Processing...' : 'Proceed to Payment' }}</span>
           </ion-button>
         </div>
       </div>
@@ -274,7 +280,7 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { onIonViewWillEnter } from '@ionic/vue'
 import { useIonRouter } from '@ionic/vue'
 import { useRoute } from 'vue-router'
-import { IonPage, IonContent, IonButton, IonFooter, IonIcon, IonToast } from '@ionic/vue'
+import { IonPage, IonContent, IonButton, IonFooter, IonIcon, IonToast, IonSpinner } from '@ionic/vue'
 import { pricetagOutline, checkmarkCircleOutline, closeOutline, timeOutline } from 'ionicons/icons'
 import Topbar from '@/components/Topbar.vue'
 import CouponModal from '@/components/CouponModal.vue'
@@ -293,6 +299,7 @@ const order = ref<any | null>(null)
 const decisions = ref<Record<string, 'keep' | 'return' | null>>({})
 const showPaymentSheet = ref(false)
 const isCancelling = ref(false)
+const isSubmittingPayment = ref(false)
 const pendingCancellationFees = ref(0)
 
 const toast = ref({
@@ -351,6 +358,15 @@ const deliveryConfirmed = ref(false)
 const stepEvents = ref<Array<{ step: string; action: string; meta?: any; created_at: string }>>([])
 const canPay = computed(() => deliveryConfirmed.value)
 const orderStatus = computed(() => String(order.value?.order_status || '').toUpperCase())
+const PACK_REDIRECT_STATUSES = new Set(['DECISION_DONE', 'RETURNED', 'COMPLETED'])
+const shouldRedirectFromPack = (status: unknown) =>
+  PACK_REDIRECT_STATUSES.has(String(status || '').toUpperCase())
+const redirectToOrderHistoryDetail = () => {
+  router.replace({
+    name: 'account-order-history-detail',
+    params: { id },
+  })
+}
 const isCompanyCancelled = (companyId: string) =>
   !!order.value?.store_statuses?.[companyId]?.cancelled
 const activeCompanies = computed(() =>
@@ -598,24 +614,15 @@ const companySummary = (companyId: string) => {
   }
 }
 
-/* Customer's total share of the waiting fee = max − sum(store shares).
-   Stays constant for the order. */
-const customerMaxWaitingFee = computed(() => {
-  if (!order.value) return 0
-  const max = Number(order.value.waiting_fee || 0)
-  const storeMap = (order.value.waiting_fees_store || {}) as Record<string, any>
-  const storeTotal = Object.values(storeMap).reduce((s: number, v: any) => s + (Number(v) || 0), 0)
-  return Math.max(0, max - storeTotal)
-})
+/* Customer's total share of the waiting fee — capped value the live timer ramps toward. */
+const customerMaxWaitingFee = computed(() =>
+  Math.max(0, Number(order.value?.waiting_fees_customer || 0))
+)
 
-/* Customer's share of the delivery fee = shipping − sum(store shares). */
-const customerDeliveryFee = computed(() => {
-  if (!order.value) return 0
-  const shipping = Number(order.value.shipping || 0)
-  const storeMap = (order.value.delivery_fees_store || {}) as Record<string, any>
-  const storeTotal = Object.values(storeMap).reduce((s: number, v: any) => s + (Number(v) || 0), 0)
-  return Math.max(0, Math.round((shipping - storeTotal) * 100) / 100)
-})
+/* Customer's share of the delivery fee. */
+const customerDeliveryFee = computed(() =>
+  Math.max(0, Math.round(Number(order.value?.delivery_fees_customer || 0) * 100) / 100)
+)
 
 /* Live customer share — divide the customer's total by max minutes,
    multiply by elapsed minutes, cap at the customer's total. */
@@ -679,6 +686,18 @@ const waitingFeeNet = computed(() =>
   Math.max(0, Math.round((waitingFeeGross.value - waitingDeduction.value) * 100) / 100)
 )
 
+/* Order-wide all-return fee: ₹30 platform fee when every item across every
+   active store is marked as Return. Server-side detection (in
+   /checkout/trynbuy/complete) is authoritative; this client value is shown
+   in the summary before tapping Make Payment. */
+const allReturnFee = computed(() => {
+  if (!order.value) return 0
+  const itemsAll = activeCompanies.value.flatMap((c: any) => c.cartitems)
+  if (!itemsAll.length) return 0
+  const allReturned = itemsAll.every((i: any) => decisions.value[getItemKey(i)] === 'return')
+  return allReturned ? 30 : 0
+})
+
 const summary = computed(() => {
   if (!order.value) return {
     subtotal: 0, delivery: 0, deliveryCustomer: 0,
@@ -702,7 +721,7 @@ const summary = computed(() => {
 
   // Customer-payable amount uses the customer's *net* fee (after trial deductions)
   const total = roundMoney(
-    Math.max(0, subtotal + deliveryFeeNet.value + waitingFeeNet.value + pendingCancellationFees.value - MarkitDiscount - companyDiscounts)
+    Math.max(0, subtotal + deliveryFeeNet.value + waitingFeeNet.value + pendingCancellationFees.value + allReturnFee.value - MarkitDiscount - companyDiscounts)
   )
 
   return {
@@ -723,6 +742,11 @@ onIonViewWillEnter(async () => {
   await packStore.loadFromStorage()
   await packStore.fetchFromApi()
   order.value = packStore.getById(id)
+  if (!order.value || shouldRedirectFromPack(order.value.order_status)) {
+    packStore.remove(id)
+    redirectToOrderHistoryDetail()
+    return
+  }
 
   // Get client ID from storage
   const clientData = await Preferences.get({ key: 'client' })
@@ -826,6 +850,11 @@ const onTrynbuyUpdate = (data: {
     })
     packStore.remove(id)
     router.push({ name: 'shops' })
+    return
+  }
+  if (shouldRedirectFromPack(status)) {
+    packStore.remove(id)
+    redirectToOrderHistoryDetail()
     return
   }
   if (['DELIVERED', 'DECISION_DONE', 'RETURNED', 'COMPLETED'].includes(status)) {
@@ -1108,6 +1137,7 @@ function toggleDecision(itemId: string, decision: 'keep' | 'return') {
 }
 
 async function proceed() {
+  if (isSubmittingPayment.value) return
   if (!canPay.value) {
     showToast({ message: 'Please wait until the delivery is completed.', color: 'warning' })
     return
@@ -1123,6 +1153,7 @@ async function proceed() {
 }
 
 function onPaymentMethodSelected(method: 'CASH' | 'UPI') {
+  if (isSubmittingPayment.value) return
   showPaymentSheet.value = false
   submitBills(method)
 }
@@ -1163,6 +1194,8 @@ async function cancelOrder() {
 }
 
 async function submitBills(paymentMethod: 'CASH' | 'UPI' | 'NONE') {
+  if (isSubmittingPayment.value || !order.value) return
+  isSubmittingPayment.value = true
   try {
     const amount = summary.value.total
     const allocatedMarkitDiscount = calculateMarkitDiscount()
@@ -1218,7 +1251,10 @@ async function submitBills(paymentMethod: 'CASH' | 'UPI' | 'NONE') {
       paymentMethod,
       transactionId: null,
       customerGrandTotal: amount,
+      customerDeliveryFees: summary.value.deliveryCustomer,
+      customerWaitingFees: summary.value.waitingFeesCustomer,
       customerCancellationFees: pendingCancellationFees.value,
+      customerAllReturnFee: allReturnFee.value,
       markitCouponId: MarkitCoupon.value?.couponId || null,
       markitCouponCode: MarkitCoupon.value?.code || null,
       markitCouponDiscount: allocatedMarkitDiscount,
@@ -1235,10 +1271,12 @@ async function submitBills(paymentMethod: 'CASH' | 'UPI' | 'NONE') {
     }
 
     packStore.remove(order.value.trynbuy_id)
-    router.push({ name: 'shops' })
+    redirectToOrderHistoryDetail()
   } catch (error) {
     console.error('Checkout error:', error)
     showToast({ message: 'Something went wrong', color: 'danger', icon: 'close-circle-outline' })
+  } finally {
+    isSubmittingPayment.value = false
   }
 }
 
@@ -1567,6 +1605,13 @@ ion-button {
 .pack-pay-btn::part(native) {
   width: 100%;
   border: 1px solid color-mix(in srgb, var(--ion-color-primary) 70%, #ffffff);
+}
+
+.pack-pay-spinner {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  color: currentColor;
 }
 
 .pack-cancel-btn {

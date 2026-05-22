@@ -41,6 +41,15 @@
         Continue
       </ion-button>
 
+      <ion-button
+        expand="block"
+        fill="clear"
+        class="skip-btn"
+        @click="$emit('skipClicked')"
+      >
+        Skip for now
+      </ion-button>
+
       <div class="footer-links">
         <span class="text-xs" :class="appMuted">By continuing, you accept our</span>
         <div class="link-group">
@@ -72,7 +81,7 @@ import { useIonRouter } from '@ionic/vue'
 
 const router = useIonRouter()
 
-defineEmits(['loginClicked'])
+defineEmits(['loginClicked', 'skipClicked'])
 </script>
 
 <style scoped>
@@ -164,6 +173,26 @@ defineEmits(['loginClicked'])
 }
 
 .markit-cta::part(native) {
+  transition: none;
+}
+
+.skip-btn {
+  --padding-top: 10px;
+  --padding-bottom: 10px;
+  --color: var(--markit-text-muted);
+  --background-hover: transparent;
+  --background-focused: transparent;
+  --background-activated: transparent;
+  --ripple-color: transparent;
+  --box-shadow: none;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.skip-btn::part(native) {
   transition: none;
 }
 

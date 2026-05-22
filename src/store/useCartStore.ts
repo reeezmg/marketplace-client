@@ -47,6 +47,7 @@ export interface CartGroup {
 export const useCartStore = defineStore('cart', {
   state: () => ({
     groups: [] as CartGroup[],
+    revision: 0,
   }),
 
   actions: {
@@ -68,6 +69,10 @@ export const useCartStore = defineStore('cart', {
       return `cart_${Date.now()}_${Math.random().toString(36).slice(2)}`
     },
 
+    markDirty() {
+      this.revision += 1
+    },
+
     normalizeCartItem(item: CartItem): CartItem {
       return {
         ...item,
@@ -77,8 +82,19 @@ export const useCartStore = defineStore('cart', {
     },
 
     async loadCart() {
+      const revisionAtStart = this.revision
       const value = await cartStorage.getItem<string>(STORAGE_KEY)
-      if (!value) return
+      if (revisionAtStart !== this.revision) return
+
+      const hasLiveItems = this.groups.some(group =>
+        group.companies?.some(company => company.items?.length)
+      )
+      if (this.revision > 0 && hasLiveItems) return
+
+      if (!value) {
+        this.groups = []
+        return
+      }
 
       const parsed = JSON.parse(value)
 
@@ -139,11 +155,13 @@ export const useCartStore = defineStore('cart', {
     },
 
     async clearCart() {
+      this.markDirty()
       this.groups = []
       await cartStorage.removeItem(STORAGE_KEY)
     },
 
     async clearStorage() {
+      this.markDirty()
       this.groups = []
       await cartStorage.clear()
     },
@@ -153,6 +171,7 @@ export const useCartStore = defineStore('cart', {
     ================================= */
 
     async removeByCompanyId(companyId: string) {
+      this.markDirty()
       this.groups = this.groups
         .map(group => ({
           ...group,
@@ -164,6 +183,7 @@ export const useCartStore = defineStore('cart', {
     },
 
     async removeItem(variantId: string, size: string | null = null) {
+      this.markDirty()
       for (const group of this.groups) {
         for (const company of group.companies) {
           const idx = company.items.findIndex(i =>
@@ -192,6 +212,7 @@ export const useCartStore = defineStore('cart', {
       sizes: (string | null)[],
       quantity: number = 1
     ) {
+      this.markDirty()
       const nearbyStore = useNearbyStore()
       const existingCompanyIds = new Set(
         this.groups
@@ -336,6 +357,7 @@ export const useCartStore = defineStore('cart', {
       cartNumber1: number,
       cartNumber2: number
     ) {
+      this.markDirty()
       const group1 = this.groups.find(
         g => g.cartNumber === cartNumber1
       )

@@ -193,7 +193,13 @@ const toggleLike = () => {
   likeStore.toggleLike(props.variant);
 };
 
+async function prepareCartForAdd() {
+  await cartStore.loadCart()
+  await reconcileCartStock(cartStore)
+}
+
 const addToCart = async () => {
+  await prepareCartForAdd()
   const items = stockItems.value
 
   if (!hasAnyStock.value) {
@@ -243,6 +249,8 @@ const handleSizeSelect = async (
 ) => {
   if (!selectedSizes || selectedSizes.length === 0)
     return
+
+  await prepareCartForAdd()
 
   const unavailableSize = selectedSizes.find((size) => !canAddSize(size))
   if (unavailableSize !== undefined) {

@@ -27,6 +27,7 @@ export const getNearbyShop = (home, shops) =>
   });
 
 export const postOrder = (data) => api.post('/order/trynbuy', data);
+export const previewTryNBuyOrder = (data) => api.post('/order/trynbuy/preview', data);
 
 export const getTryHistory = () => api.get('/history/trynbuy');
 export const createTrynBuyBill = (data) => api.post('/checkout/trynbuy/bill', data);

@@ -1,18 +1,7 @@
 <template>
-  <IonModal
-    :is-open="isOpen"
-    @didDismiss="onClose"
-    breakpoints="[0, 1]"
-    initialBreakpoint="1"
-    :handle-behavior="'cycle'"
-    :can-dismiss="true"
-    :backdrop-dismiss="true"
-    show-backdrop
-    swipe-to-close
-  >
-    <div class="select-slot-shell p-4">
-      <div class="select-slot-title mb-1">When do you want your trial bag?</div>
-      <div class="select-slot-subtitle mb-4">30 mins trial time</div>
+  <div class="select-slot-shell p-4">
+    <div class="select-slot-title mb-1">When do you want your trial bag?</div>
+    <div class="select-slot-subtitle mb-4">30 mins trial time</div>
 
       <!-- top two dates -->
       <div class="flex items-start gap-6 mb-4">
@@ -60,31 +49,26 @@
         </div>
       </div>
 
-      <!-- bottom controls -->
-      <div class="mt-6">
-        <IonButton
-          :disabled="!canProceed"
-          expand="block"
-          class="select-slot-proceed rounded-lg"
-          @click="onProceed"
-          :style="!canProceed ? { '--background': 'var(--markit-surface-muted)', '--color': 'var(--markit-text-muted)', opacity: '1' } : {}"
-        >
-          Proceed
-        </IonButton>
-      </div>
+    <!-- bottom controls -->
+    <div class="mt-6">
+      <IonButton
+        :disabled="!canProceed"
+        expand="block"
+        class="select-slot-proceed rounded-lg"
+        @click="onProceed"
+        :style="!canProceed ? { '--background': 'var(--markit-surface-muted)', '--color': 'var(--markit-text-muted)', opacity: '1' } : {}"
+      >
+        Proceed
+      </IonButton>
     </div>
-  </IonModal>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { IonModal, IonButton } from "@ionic/vue";
+import { IonButton } from "@ionic/vue";
 
-/* props / emits */
-defineProps({
-  isOpen: Boolean,
-});
-const emit = defineEmits(["close", "confirm"]);
+const emit = defineEmits(["confirm"]);
 
 /* ----- Settings ----- */
 const SLOT_INTERVAL_MIN = 30; // minutes
@@ -218,13 +202,9 @@ function isSlotSelected(slot: Date) {
 }
 const canProceed = computed(() => selectedSlot.value !== null);
 
-function onClose() {
-  emit("close");
-}
 function onProceed() {
   if (!canProceed.value) return;
   emit("confirm", selectedSlot.value);
-  onClose();
 }
 </script>
 

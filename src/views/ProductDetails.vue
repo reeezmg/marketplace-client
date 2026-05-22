@@ -860,6 +860,8 @@ const loadVariantDetails = async (variantId: string) => {
 
 async function addToCart() {
   if (!selectedVariant.value) return;
+  await cartStore.loadCart();
+  await reconcileCartStock(cartStore);
   if (selectedVariant.value.outOfStock) {
     const toast = await toastController.create({
       header: "Out of stock",

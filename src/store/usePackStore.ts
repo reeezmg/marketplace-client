@@ -54,6 +54,10 @@ export interface Pack {
   delivery_time: string | null
   waiting_time: string | null
   waiting_fee: string
+  waiting_fees_customer?: number
+  delivery_fees_customer?: number
+  waiting_fees_store?: Record<string, number> | null
+  delivery_fees_store?: Record<string, number> | null
   order_status: string
   delivery_partner_id?: string | null
   delivery_otp?: string | null
@@ -77,8 +81,20 @@ const normalizeCompanies = (companies: Company[] = []) =>
     }))
     .filter((company) => company.cartitems.length > 0 || company.returneditems.length > 0)
 
+const normalizeFeeMap = (value: any): Record<string, number> => {
+  if (!value) return {}
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
 const normalizePack = (pack: Pack): Pack => ({
   ...pack,
+  waiting_fees_store: normalizeFeeMap(pack.waiting_fees_store),
+  delivery_fees_store: normalizeFeeMap(pack.delivery_fees_store),
   companies: normalizeCompanies(pack.companies || []),
 })
 
@@ -227,6 +243,10 @@ export const usePackStore = defineStore('pack', {
             delivery_time: h.delivery_time,
             waiting_time: h.waiting_time ?? null,
             waiting_fee: String(h.waiting_fee ?? 0),
+            waiting_fees_customer: Number((h as any).waiting_fees_customer ?? 0),
+            delivery_fees_customer: Number((h as any).delivery_fees_customer ?? 0),
+            waiting_fees_store: (h as any).waiting_fees_store ?? {},
+            delivery_fees_store: (h as any).delivery_fees_store ?? {},
             delivery_partner_id: (h as any).delivery_partner_id ?? null,
             delivery_otp: h.delivery_otp ?? null,
             store_statuses: (h as any).store_statuses ?? null,

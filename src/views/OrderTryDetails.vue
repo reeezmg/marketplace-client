@@ -141,11 +141,11 @@
           </div>
           <div class="order-summary-row">
             <span class="order-summary-label">Delivery Fee</span>
-            <span class="order-summary-value amount">₹{{ formatAmount(order.shipping || 0) }}</span>
+            <span class="order-summary-value amount">₹{{ formatAmount(order.delivery_fees_customer || 0) }}</span>
           </div>
           <div class="order-summary-row">
             <span class="order-summary-label">Waiting Fee</span>
-            <span class="order-summary-value amount">₹{{ formatAmount(order.waiting_fee || 0) }}</span>
+            <span class="order-summary-value amount">₹{{ formatAmount(order.waiting_fees_customer || 0) }}</span>
           </div>
           <div v-if="order.companyCoupons?.length" class="order-coupon-block">
             <div class="order-coupon-title">Company Coupons</div>

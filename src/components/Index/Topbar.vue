@@ -155,6 +155,11 @@ async function openAddressSettings() {
     key: 'client',
   })
 
+  if (!storedClient.value) {
+    router.push({ name: 'account-address-add', params: { redirect: 'nearby' } })
+    return
+  }
+
     router.push({ name: 'account-address' })
 }
 

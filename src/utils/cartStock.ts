@@ -3,6 +3,7 @@ import { validateStock } from '@/api/api'
 type CartStoreLike = {
   groups: any[]
   saveCart: () => Promise<void>
+  markDirty?: () => void
 }
 
 const normalizeSize = (size: any) =>
@@ -103,6 +104,7 @@ export async function reconcileCartStock(cart: CartStoreLike) {
 
   cart.groups = (cart.groups || []).filter(group => group.companies?.length)
   if (messages.length) {
+    cart.markDirty?.()
     await cart.saveCart()
   }
 

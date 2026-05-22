@@ -31,9 +31,10 @@
         <!-- Checkout Section -->
         <div v-if="hasActiveItems">
           <!-- <CheckoutMethod v-model:method="checkoutMethod" /> -->
-          <Address />
+          <Address v-if="location" />
           <Pricing :subtotal="subtotal" :shipping="shipping" :totalDiscount="totalDiscount" :waitingFee="waitingFee"
-            :waitingTime="waitingTime" :totalItem="totalItem" />
+            :waitingTime="waitingTime" :totalItem="totalItem"
+            :waitingFeesCustomer="waitingFeesCustomer" :deliveryFeesCustomer="deliveryFeesCustomer" />
         </div>
       </div>
 
@@ -63,12 +64,12 @@
 
         <div class="cart-footer-action p-3">
           <ion-button class="cart-pick-btn" expand="block" :disabled="loading"
-            @click="deliveryType ? checkout() : openPickTimeModal()">
+            @click="handleFooterAction">
             <template v-if="loading">
               <ion-spinner name="crescent"></ion-spinner>
             </template>
             <template v-else>
-              {{ deliveryType ? 'Place Order' : 'Pick a time' }}
+              {{ footerActionLabel }}
             </template>
           </ion-button>
         </div>
@@ -99,7 +100,7 @@ import {
 import { ref, computed, watch } from 'vue'
 import { useCartStore } from '@/store/useCartStore'
 import { useLocationStore } from '@/composables/useLocationStore'
-import { postOrder } from '@/api/api'
+import { postOrder, previewTryNBuyOrder } from '@/api/api'
 import { format, addHours } from 'date-fns'
 import { useIonRouter } from '@ionic/vue'
 import { getDistanceInKm } from '@/composables/useDistance'
@@ -107,6 +108,7 @@ import { usePackStore } from '@/store/usePackStore'
 import { useTryHistoryStore } from '@/store/useTryHistoryStore'
 import { Preferences } from '@capacitor/preferences';
 import { useNearbyStore } from '@/store/useNearbyStore'
+import { useAddressStore } from '@/store/useAddressStore'
 import { reconcileCartStock } from '@/utils/cartStock'
 import {
   calculateMaxWaitingMinutes,
@@ -121,6 +123,7 @@ import {
 const packStore = usePackStore()
 const tryHistoryStore = useTryHistoryStore()
 const nearbyStore = useNearbyStore()
+const addressStore = useAddressStore()
 
 const router = useIonRouter()
 const cart = useCartStore()
@@ -134,6 +137,7 @@ const location = ref<any>(null)
 const checkoutMethod = ref<'trynbuy' | 'standard' | string>('trynbuy')
 const isFinalizingCheckout = ref(false)
 const stockAlerts = ref<string[]>([])
+const isLoggedIn = ref(false)
 
 /* ========= ACTIVE GROUPS ========= */
 const activeGroups = ref<
@@ -172,6 +176,22 @@ const hasActiveItems = computed(() =>
   )
 )
 
+const selectedSavedAddress = computed(() => {
+  if (!location.value?.id) return null
+  return addressStore.addresses.find(address => address.id === location.value.id) || null
+})
+
+const hasValidCheckoutAddress = computed(() => {
+  const address = selectedSavedAddress.value
+  if (!address) return false
+  return Boolean(address.id && (address.houseDetails || address.type))
+})
+
+const footerActionLabel = computed(() => {
+  if (!isLoggedIn.value) return 'Login to continue'
+  if (!hasValidCheckoutAddress.value) return 'Add address'
+  return deliveryType.value ? 'Place Order' : 'Pick a time'
+})
 
 
 watch(
@@ -240,6 +260,50 @@ const uniqueStoreCount = computed(() =>
 const waitingTime = computed(() => calculateMaxWaitingMinutes(totalItem.value))
 const waitingFee = computed(() => calculateMaxWaitingFee(waitingTime.value))
 
+/* ✅ Customer-side splits — fetched from server preview endpoint.
+   Server uses each company's operationFeesShare to compute who absorbs how
+   much of waitingFee/shipping. We debounce to avoid spamming the server when
+   the cart is being assembled. */
+const waitingFeesCustomer = ref(0)
+const deliveryFeesCustomer = ref(0)
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+const refreshFeePreview = () => {
+  if (previewTimer) clearTimeout(previewTimer)
+  previewTimer = setTimeout(async () => {
+    if (!hasActiveItems.value) {
+      waitingFeesCustomer.value = 0
+      deliveryFeesCustomer.value = 0
+      return
+    }
+    try {
+      const payloadGroups = activeGroups.value.map(group => ({
+        cartNumber: group.cartNumber,
+        companies: group.companies.map(company => ({
+          companyId: company.companyId,
+          items: (company.items || []).map(i => ({ quantity: i.quantity })),
+        })),
+      }))
+      const res = await previewTryNBuyOrder({
+        groups: payloadGroups,
+        shipping: shipping.value,
+        waitingFee: waitingFee.value,
+        waitingTime: waitingTime.value,
+      })
+      waitingFeesCustomer.value = Number(res.data?.waitingFeesCustomer || 0)
+      deliveryFeesCustomer.value = Number(res.data?.deliveryFeesCustomer || 0)
+    } catch (err) {
+      // Preview is best-effort — falls back to 0 (server will compute real values on Place Order)
+      console.warn('Fee preview failed:', err)
+    }
+  }, 350)
+}
+
+watch(
+  [activeGroups, shipping, waitingFee],
+  () => refreshFeePreview(),
+  { deep: true, immediate: true }
+)
+
 /* ========== PICK TIME MODAL ========== */
 const isPickTimeModalOpen = ref(false)
 const closePickTimeModal = () => (isPickTimeModalOpen.value = false)
@@ -250,8 +314,31 @@ const openPickTimeModal = async () => {
   if (token) {
     isPickTimeModalOpen.value = true
   } else {
-    router.push({ name: 'login' })
+    router.push({ name: 'login', query: { redirect: 'cart' } })
   }
+}
+
+const openAddressList = () => {
+  router.push({ name: 'account-address', params: { redirect: 'cart' } })
+}
+
+const handleFooterAction = async () => {
+  if (!isLoggedIn.value) {
+    router.push({ name: 'login', query: { redirect: 'cart' } })
+    return
+  }
+
+  if (!hasValidCheckoutAddress.value) {
+    openAddressList()
+    return
+  }
+
+  if (deliveryType.value) {
+    await checkout()
+    return
+  }
+
+  await openPickTimeModal()
 }
 
 /* ========== DELIVERY TIME ========== */
@@ -288,7 +375,13 @@ const formattedDeliveryTime = computed(() => {
 /* ========== LOAD LOCATION & CART ========== */
 onIonViewWillEnter(async () => {
   try {
+    const { value: token } = await Preferences.get({ key: 'token' })
+    isLoggedIn.value = !!token
     location.value = await getLocation()
+    await addressStore.loadFromStorage()
+    if (token) {
+      await addressStore.fetchFromApi()
+    }
     await cart.loadCart()
     await validateCartStock()
   } catch (err) {
@@ -333,9 +426,10 @@ const checkout = async () => {
     position: 'bottom'
   })
 
-  if (!savedLocation?.id) {
+  if (!hasValidCheckoutAddress.value) {
     await locationToast.present()
     loading.value = false
+    openAddressList()
     return
   }
 

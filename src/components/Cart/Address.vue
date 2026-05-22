@@ -2,7 +2,7 @@
   <div class="p-3 cart-address-card my-3">
     <div class="flex items-center justify-between">
       <label class="cart-address-label">
-        Delivering to {{ location?.type }}
+        {{ location?.type ? `Delivering to ${location.type}` : 'Browsing near' }}
       </label>
       <ion-button
         fill="solid"

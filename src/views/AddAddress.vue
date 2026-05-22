@@ -69,15 +69,17 @@ import { createAddress } from '@/api/address';
 import { useAddressStore } from '@/store/useAddressStore';
 import { v4 as uuidv4 } from 'uuid'
 import { getDeviceLocation } from '@/utils/geolocation'
+import { Preferences } from '@capacitor/preferences'
 
 const googleApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 const addressStore = useAddressStore()
 const router = useIonRouter();
 const route = useRoute();
-const redirect = route.params.redirect;
-const { setLocation } = useLocationStore()
+const redirect = String(route.params.redirect || '');
+const { setLocation, getLocation } = useLocationStore()
 const isSearchModalOpen = ref(false)
 const isConfirmProceedModalOpen = ref(false)
+const isLoggedIn = ref(false)
 const mapContainer = ref(null)
 const lat = ref(null)
 const lng = ref(null)
@@ -85,6 +87,7 @@ const name = ref('')
 const formattedAddress = ref('')
 let placesService = null
 const hasSelectedLocation = computed(() => Boolean(lat.value && lng.value && name.value && formattedAddress.value))
+const isBrowsingMode = computed(() => !isLoggedIn.value || redirect === 'nearby')
 
 let map, marker, autocomplete
 let geocoder = null
@@ -114,11 +117,16 @@ const useCurrentLocation = async () => {
   }
 }
 
-const initMap = () => {
+const initMap = async () => {
   geocoder = new google.maps.Geocoder();
+  const savedLocation = await getLocation()
+  const initialLocation = savedLocation?.lat && savedLocation?.lng
+    ? { lat: Number(savedLocation.lat), lng: Number(savedLocation.lng) }
+    : { lat: 20.5937, lng: 78.9629 }
+
   map = new google.maps.Map(mapContainer.value, {
-    center: { lat: 20.5937, lng: 78.9629 },
-    zoom: 5,
+    center: initialLocation,
+    zoom: savedLocation?.lat && savedLocation?.lng ? 15 : 5,
     mapId: '85423aee1b59e235e896d3e7',
   })
 
@@ -160,8 +168,14 @@ const initMap = () => {
     updateAddressFromMarker({ lat: e.latLng.lat(), lng: e.latLng.lng() })
   })
 
-  useCurrentLocation()
-  updateAddressFromMarker(marker.position)
+  if (savedLocation?.lat && savedLocation?.lng) {
+    name.value = savedLocation.name || ''
+    formattedAddress.value = savedLocation.formattedAddress || ''
+    updateAddressFromMarker(initialLocation)
+  } else {
+    useCurrentLocation()
+    updateAddressFromMarker(marker.position)
+  }
 }
 
 const selectLocation = (place) => {
@@ -213,7 +227,10 @@ const openSearchModal = () => {
   }, 300)
 }
 
-onIonViewWillEnter(() => {
+onIonViewWillEnter(async () => {
+  const { value: token } = await Preferences.get({ key: 'token' })
+  isLoggedIn.value = !!token
+
   const script = document.createElement('script')
   script.src = `https://maps.googleapis.com/maps/api/js?key=${googleApiKey}&libraries=places,marker`
   script.async = true
@@ -275,7 +292,29 @@ const confirmLocation = async (data) => {
   }
 }
 
-const confirmProceed = () => {
+const saveBrowsingLocation = async () => {
+  if (lat.value && lng.value && name.value && formattedAddress.value) {
+    await setLocation({
+      lat: lat.value,
+      lng: lng.value,
+      name: name.value,
+      formattedAddress: formattedAddress.value,
+      active: true,
+    })
+
+    router.push({ name: 'shops' })
+    return
+  }
+
+  alert('Please select a valid location.')
+}
+
+const confirmProceed = async () => {
+  if (isBrowsingMode.value) {
+    await saveBrowsingLocation()
+    return
+  }
+
   openConfirmProceedModal();
 }
 

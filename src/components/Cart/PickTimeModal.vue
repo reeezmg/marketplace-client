@@ -14,11 +14,6 @@ const selectedOption = ref('')
 const selectedSlot = ref<Date | null>(null)
 const isSelectSlotOpen = ref(false)
 
-const closeSelectSlot = () => {
-  isSelectSlotOpen.value = false
-  close()
-}
-
 const openSelectSlot = () => {
   isSelectSlotOpen.value = true
 }
@@ -26,9 +21,12 @@ const openSelectSlot = () => {
 const getSelectedSlot = (slot: Date) => {
   selectedSlot.value = slot
   emit('proceed', { type: 'later', slot })
+  close()
 }
 
 const close = () => {
+  isSelectSlotOpen.value = false
+  selectedOption.value = ''
   emit('close')
 }
 
@@ -62,74 +60,68 @@ function onAction() {
     show-backdrop
     swipe-to-close
   >
-    <template v-if="!isSelectSlotOpen">
-      <div class="pick-time-shell">
-        <header class="pick-time-header">
-          <h2 class="pick-time-title">When should we deliver?</h2>
-          <p class="pick-time-subtitle">Choose how you'd like to receive your trial bag</p>
-        </header>
+    <div v-if="!isSelectSlotOpen" class="pick-time-shell">
+      <header class="pick-time-header">
+        <h2 class="pick-time-title">When should we deliver?</h2>
+        <p class="pick-time-subtitle">Choose how you'd like to receive your trial bag</p>
+      </header>
 
-        <div class="pick-time-options">
-          <button
-            type="button"
-            class="pick-time-option"
-            :class="{ 'is-active': selectedOption === 'instant' }"
-            @click="selectedOption = 'instant'"
-          >
-            <span class="pick-time-icon">
-              <IonIcon :icon="flashOutline" />
-            </span>
+      <div class="pick-time-options">
+        <button
+          type="button"
+          class="pick-time-option"
+          :class="{ 'is-active': selectedOption === 'instant' }"
+          @click="selectedOption = 'instant'"
+        >
+          <span class="pick-time-icon">
+            <IonIcon :icon="flashOutline" />
+          </span>
 
-            <span class="pick-time-body">
-              <span class="pick-time-option-title">Instant delivery</span>
-              <span class="pick-time-option-subtitle">Arrives in about 60 minutes</span>
-              <span class="pick-time-meta">Available 9:30 AM – 8:00 PM</span>
-            </span>
+          <span class="pick-time-body">
+            <span class="pick-time-option-title">Instant delivery</span>
+            <span class="pick-time-option-subtitle">Arrives in about 60 minutes</span>
+            <span class="pick-time-meta">Available 9:30 AM – 8:00 PM</span>
+          </span>
 
-            <span class="pick-time-check" aria-hidden="true">
-              <IonIcon :icon="checkmark" class="pick-time-check-icon" />
-            </span>
-          </button>
+          <span class="pick-time-check" aria-hidden="true">
+            <IonIcon :icon="checkmark" class="pick-time-check-icon" />
+          </span>
+        </button>
 
-          <button
-            type="button"
-            class="pick-time-option"
-            :class="{ 'is-active': selectedOption === 'later' }"
-            @click="selectedOption = 'later'"
-          >
-            <span class="pick-time-icon">
-              <IonIcon :icon="calendarOutline" />
-            </span>
+        <button
+          type="button"
+          class="pick-time-option"
+          :class="{ 'is-active': selectedOption === 'later' }"
+          @click="selectedOption = 'later'"
+        >
+          <span class="pick-time-icon">
+            <IonIcon :icon="calendarOutline" />
+          </span>
 
-            <span class="pick-time-body">
-              <span class="pick-time-option-title">Schedule for later</span>
-              <span class="pick-time-option-subtitle">Pick your preferred day &amp; time</span>
-            </span>
+          <span class="pick-time-body">
+            <span class="pick-time-option-title">Schedule for later</span>
+            <span class="pick-time-option-subtitle">Pick your preferred day &amp; time</span>
+          </span>
 
-            <span class="pick-time-check" aria-hidden="true">
-              <IonIcon :icon="checkmark" class="pick-time-check-icon" />
-            </span>
-          </button>
-        </div>
-
-        <div class="pick-time-action">
-          <IonButton
-            :disabled="buttonDisabled"
-            expand="block"
-            class="pick-time-button"
-            @click="onAction"
-          >
-            {{ buttonText }}
-          </IonButton>
-        </div>
+          <span class="pick-time-check" aria-hidden="true">
+            <IonIcon :icon="checkmark" class="pick-time-check-icon" />
+          </span>
+        </button>
       </div>
-    </template>
 
-    <SelectSlot
-      :is-open="isSelectSlotOpen"
-      @close="closeSelectSlot"
-      @confirm="getSelectedSlot"
-    />
+      <div class="pick-time-action">
+        <IonButton
+          :disabled="buttonDisabled"
+          expand="block"
+          class="pick-time-button"
+          @click="onAction"
+        >
+          {{ buttonText }}
+        </IonButton>
+      </div>
+    </div>
+
+    <SelectSlot v-else @confirm="getSelectedSlot" />
   </IonModal>
 </template>
 

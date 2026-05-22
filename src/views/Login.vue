@@ -46,18 +46,22 @@
 
         <!-- LOGIN COMPONENT - NO OUTER BOX -->
         <div v-show="showContent" class="content-section">
-          <Login v-if="step === 'login'" @loginClicked="step = 'phone'" />
+          <Login v-if="step === 'login'" @loginClicked="step = 'phone'" @skipClicked="handleSkipClicked" />
 
           <Transition name="slide">
             <Phone v-show="step === 'phone'" @submitClicked="handlePhoneSubmitClicked" />
           </Transition>
 
           <Transition name="slide">
-            <Otp v-if="step === 'otp'" @submitClicked="handleOtpSubmitClicked" />
+            <Otp
+              v-if="step === 'otp'"
+              :phone="phoneNumber"
+              :resend-seconds="resendSeconds"
+              @submitClicked="handleOtpSubmitClicked"
+              @resend="handleResendClicked"
+            />
           </Transition>
         </div>
-
-        <div id="recaptcha-container"></div>
 
       </div>
     </ion-content>
@@ -67,38 +71,95 @@
 <script setup lang="ts">
 import { arrowBackOutline } from 'ionicons/icons'
 import { IonPage, IonContent, IonIcon, IonImg, IonButton, useIonRouter } from '@ionic/vue'
-import { ref, computed, } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { onIonViewWillEnter } from '@ionic/vue'
-import { Capacitor } from '@capacitor/core'
-import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
-
-import { app } from '../../firebaseConfig'
-import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth'
+import { useRoute } from 'vue-router'
 
 import Login from '@/components/Login/Login.vue'
 import Phone from '@/components/Login/Phone.vue'
 import Otp from '@/components/Login/Otp.vue'
 import { toastController } from '@ionic/vue'
 
-import { login } from '@/api/auth'
+import { login, generateOtp } from '@/api/auth'
 import { useAddressStore } from '@/store/useAddressStore'
 import { useProfileStore } from '@/store/useProfileStore'
 
 type Step = 'login' | 'phone' | 'otp'
 
+const LOGIN_STATE_KEY = 'markit:loginState'
+const OTP_TTL_MS = 10 * 60 * 1000
+const RESEND_COOLDOWN_MS = 2 * 60 * 1000
+const GUEST_SKIP_KEY = 'markit:guestSkippedLogin'
+
 const router = useIonRouter()
 const ionRouter = useIonRouter()
+const route = useRoute()
 
-const step = ref<Step>('login')
+function readPersisted(): { step: Step; phone: string; otpSentAt: number } | null {
+  try {
+    const raw = localStorage.getItem(LOGIN_STATE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed?.otpSentAt || Date.now() - parsed.otpSentAt > OTP_TTL_MS) {
+      localStorage.removeItem(LOGIN_STATE_KEY)
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+const persistedInit = readPersisted()
+
+const step = ref<Step>(persistedInit?.step ?? 'login')
 const showIntro = ref(true)
 const showContent = ref(false)
 
-const phoneNumber = ref('')
-const verificationId = ref('')
+const phoneNumber = ref(persistedInit?.phone ?? '')
+const otpSentAt = ref<number | null>(persistedInit?.otpSentAt ?? null)
+const resendSeconds = ref(0)
+let resendTimer: ReturnType<typeof setInterval> | null = null
 
-const isNative = Capacitor.getPlatform() !== 'web'
 const addressStore = useAddressStore()
 const profileStore = useProfileStore()
+
+function persistState() {
+  if (step.value === 'otp' && phoneNumber.value && otpSentAt.value) {
+    localStorage.setItem(
+      LOGIN_STATE_KEY,
+      JSON.stringify({ step: step.value, phone: phoneNumber.value, otpSentAt: otpSentAt.value })
+    )
+  } else {
+    localStorage.removeItem(LOGIN_STATE_KEY)
+  }
+}
+
+function startResendTimer() {
+  if (resendTimer) clearInterval(resendTimer)
+  const tick = () => {
+    if (!otpSentAt.value) {
+      resendSeconds.value = 0
+      return
+    }
+    const remaining = Math.max(0, RESEND_COOLDOWN_MS - (Date.now() - otpSentAt.value))
+    resendSeconds.value = Math.ceil(remaining / 1000)
+    if (remaining <= 0 && resendTimer) {
+      clearInterval(resendTimer)
+      resendTimer = null
+    }
+  }
+  tick()
+  resendTimer = setInterval(tick, 1000)
+}
+
+onMounted(() => {
+  if (otpSentAt.value) startResendTimer()
+})
+
+onBeforeUnmount(() => {
+  if (resendTimer) clearInterval(resendTimer)
+})
 
 onIonViewWillEnter(() => {
   setTimeout(() => (showIntro.value = false), 700)
@@ -111,75 +172,82 @@ const progressWidth = computed(() =>
 )
 
 function handleBack() {
-  if (step.value === 'otp') step.value = 'phone'
+  if (step.value === 'otp') {
+    step.value = 'phone'
+    otpSentAt.value = null
+    persistState()
+  }
   else if (step.value === 'phone') step.value = 'login'
   else ionRouter.back()
+}
+
+function handleSkipClicked() {
+  sessionStorage.setItem(GUEST_SKIP_KEY, '1')
+  router.replace('/')
+}
+
+async function showError(message: string) {
+  const toast = await toastController.create({
+    message,
+    duration: 2500,
+    color: 'danger',
+    position: 'bottom',
+    cssClass: 'markit-toast markit-toast-warning',
+  })
+  await toast.present()
 }
 
 const handlePhoneSubmitClicked = async ({ phone }: { phone: string }) => {
   phoneNumber.value = phone
   try {
-    if (isNative) {
-      const r = await FirebaseAuthentication.signInWithPhoneNumber({ phoneNumber: phone })
-      verificationId.value = r.verificationId!
-    } else {
-      const auth = getAuth(app)
-      if (!(window as any).recaptchaVerifier) {
-        ; (window as any).recaptchaVerifier =
-          new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'invisible' })
-      }
-      const res = await signInWithPhoneNumber(auth, phone, (window as any).recaptchaVerifier)
-        ; (window as any).confirmationResult = res
-    }
+    await generateOtp(phone)
+    otpSentAt.value = Date.now()
     step.value = 'otp'
+    persistState()
+    startResendTimer()
   } catch (error: any) {
     console.error(error)
+    const msg = error?.response?.data?.error || 'Failed to send OTP. Please try again.'
+    await showError(msg)
+  }
+}
 
-    let message = 'Something went wrong. Please try again.'
-      await login(phoneNumber.value)
-    await addressStore.clear()
-    await addressStore.fetchFromApi()
-    await profileStore.fetchFromApi()
-
-    router.replace('/')
-
-    if (error?.code === 'auth/too-many-requests') {
-      message = 'Too many attempts. Please try again after some time.'
-    } else if (error?.code === 'auth/invalid-phone-number') {
-      message = 'Invalid phone number.'
-    }
-
+const handleResendClicked = async () => {
+  if (resendSeconds.value > 0 || !phoneNumber.value) return
+  try {
+    await generateOtp(phoneNumber.value)
+    otpSentAt.value = Date.now()
+    persistState()
+    startResendTimer()
     const toast = await toastController.create({
-      message,
-      duration: 2500,
-      color: 'danger',
+      message: 'OTP resent',
+      duration: 1500,
+      color: 'success',
       position: 'bottom',
-      cssClass: 'markit-toast markit-toast-warning'
     })
-
     await toast.present()
+  } catch (error: any) {
+    console.error(error)
+    const msg = error?.response?.data?.error || 'Failed to resend OTP'
+    await showError(msg)
   }
 }
 
 const handleOtpSubmitClicked = async ({ otp }: { otp: string }) => {
   try {
-    if (isNative) {
-      await FirebaseAuthentication.confirmVerificationCode({
-        verificationId: verificationId.value,
-        verificationCode: otp,
-      })
-    } else {
-      await (window as any).confirmationResult.confirm(otp)
-    }
-
-    await login(phoneNumber.value)
+    await login(phoneNumber.value, otp)
+    localStorage.removeItem(LOGIN_STATE_KEY)
+    sessionStorage.removeItem(GUEST_SKIP_KEY)
+    otpSentAt.value = null
     await addressStore.clear()
     await addressStore.fetchFromApi()
     await profileStore.fetchFromApi()
-
-    router.replace('/')
-  } catch (e) {
-    console.error(e)
+    const redirect = String(route.query.redirect || '')
+    router.replace(redirect === 'cart' ? '/cart' : '/')
+  } catch (error: any) {
+    console.error(error)
+    const msg = error?.response?.data?.error || 'Invalid or expired OTP'
+    await showError(msg)
   }
 }
 </script>

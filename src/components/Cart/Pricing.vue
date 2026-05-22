@@ -29,7 +29,9 @@
     <div v-if="shipping > 0" class="flex flex-col">
       <div class="summary-row flex items-center justify-between">
         <div class="text-sm">Delivery</div>
-        <div class="text-sm font-medium">&#8377;{{ shipping.toFixed(2) }}</div>
+        <div class="text-sm font-medium">
+          <span class="font-semibold text-primary">&#8377;{{ deliveryFeesCustomer.toFixed(2) }}</span>
+        </div>
       </div>
       <div class="summary-benefit text-xs ml-1">
         &#8377;4 deductible on purchase of every &#8377;100
@@ -39,7 +41,9 @@
     <div v-if="waitingFee > 0" class="flex flex-col">
       <div class="summary-row flex items-center justify-between">
         <div class="text-sm">Max Waiting Fee</div>
-        <div class="text-sm font-medium">&#8377;{{ waitingFee.toFixed(2) }}</div>
+        <div class="text-sm font-medium">
+          <span class="font-semibold text-primary">&#8377;{{ waitingFeesCustomer.toFixed(2) }}</span>
+        </div>
       </div>
       <div class="summary-note text-xs ml-1">
         &#8377;1 per minute of waiting time
@@ -76,10 +80,15 @@ const props = defineProps<{
   waitingTime: number
   waitingFee: number
   totalItem: number
+  waitingFeesCustomer?: number
+  deliveryFeesCustomer?: number
 }>()
 
 const total = computed(() =>
-  props.subtotal + props.shipping + props.waitingFee - props.totalDiscount
+  props.subtotal
+  + (props.deliveryFeesCustomer ?? props.shipping)
+  + (props.waitingFeesCustomer ?? props.waitingFee)
+  - props.totalDiscount
 )
 </script>
 
