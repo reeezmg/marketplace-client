@@ -26,7 +26,7 @@
 
         <!-- LOGO & TEXT -->
         <div class="logo-section">
-          <ion-img src="/Logo.png" class="logo-img" />
+          <ion-img src="/logo.png" class="logo-img" />
 
           <h1 class="title-text">
             One app for your local fashion store
