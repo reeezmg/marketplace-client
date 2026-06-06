@@ -2,103 +2,79 @@ import { createRouter, createWebHistory } from '@ionic/vue-router'
 import { RouteRecordRaw } from '@ionic/vue'
 import { Preferences } from '@capacitor/preferences'
 
-// ✅ STATIC IMPORTS (NO lazy loading)
-import Login from '@/views/Login.vue'
-import Shops from '@/views/Shops.vue'
-import Products from '@/views/Products.vue'
-import Cart from '@/views/Cart.vue'
-import Wishlist from '@/views/Wishlist.vue'
-import ProductDetails from '@/views/ProductDetails.vue'
-import Account from '@/views/Account.vue'
-import Profile from '@/views/Profile.vue'
-import Address from '@/views/Address.vue'
-import AddAddress from '@/views/AddAddress.vue'
-import EditAddress from '@/views/EditAddress.vue'
-import OrderSuccess from '@/views/OrderSuccess.vue'
-import OrderHistory from '@/views/OrderHistory.vue'
-import OrderTryDetails from '@/views/OrderTryDetails.vue'
-import PrivacyPolicy from '@/views/PrivacyPolicy.vue'
-import TermsOfUse from '@/views/TermsOfUse.vue'
-import AboutUs from '@/views/AboutUs.vue'
-import ContactUs from '@/views/ContactUs.vue'
-import MarketplaceDeclaration from '@/views/MarketplaceDeclaration.vue'
-import OrderTryPack from '@/views/OrderTryPack.vue'
-import KnowMore from '@/components/KnowMore.vue'
-import NearbyShops from '@/views/NearbyShops.vue'
-
 const GUEST_SKIP_KEY = 'markit:guestSkippedLogin'
 
 const routes: Array<RouteRecordRaw> = [
   {
     path: '/login',
     name: 'login',
-    component: Login,
+    component: () => import('@/views/Login.vue'),
     meta: { guestOnly: true }
   },
   {
     path: '/',
     name: 'shops',
-    component: Shops,
+    component: () => import('@/views/Shops.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/shop/:companyId/:companyName',
     name: 'shop',
-    component: Products,
+    component: () => import('@/views/Products.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/cart',
     name: 'cart',
-    component: Cart,
+    component: () => import('@/views/Cart.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/wishlist',
     name: 'wishlist',
-    component: Wishlist,
+    component: () => import('@/views/Wishlist.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/product/:variantId',
     name: 'product',
-    component: ProductDetails,
+    component: () => import('@/views/ProductDetails.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/account',
     name: 'account',
-    component: Account,
+    component: () => import('@/views/Account.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/account/profile',
     name: 'account-profile',
-    component: Profile,
+    component: () => import('@/views/Profile.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/account/address/:redirect?',
     name: 'account-address',
-    component: Address,
+    component: () => import('@/views/Address.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/account/address/add/:redirect?',
     name: 'account-address-add',
-    component: AddAddress,
+    component: () => import('@/views/AddAddress.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/account/address/edit/:addressId/:redirect?',
     name: 'account-address-edit',
-    component: EditAddress,
+    component: () => import('@/views/EditAddress.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/order-success',
     name: 'order-success',
-    component: OrderSuccess,
+    component: () => import('@/views/OrderSuccess.vue'),
     meta: { requiresAuth: true }
   },
   {
@@ -108,13 +84,13 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/account/order-history',
     name: 'account-order-history',
-    component: OrderHistory,
+    component: () => import('@/views/OrderHistory.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/account/order-history/:id',
     name: 'account-order-history-detail',
-    component: OrderTryDetails,
+    component: () => import('@/views/OrderTryDetails.vue'),
     meta: { requiresAuth: true }
   },
   {
@@ -128,43 +104,43 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/account/privacy-policy',
     name: 'account-privacy-policy',
-    component: PrivacyPolicy,
+    component: () => import('@/views/PrivacyPolicy.vue'),
     meta: { public: true }
   },
   {
     path: '/account/terms-of-use',
     name: 'account-terms-of-use',
-    component: TermsOfUse,
+    component: () => import('@/views/TermsOfUse.vue'),
     meta: { public: true }
   },
   {
     path: '/account/about-us',
     name: 'account-about-us',
-    component: AboutUs,
+    component: () => import('@/views/AboutUs.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/account/contact-us',
     name: 'account-contact-us',
-    component: ContactUs,
+    component: () => import('@/views/ContactUs.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/account/marketplace-declaration',
     name: 'account-marketplace-declaration',
-    component: MarketplaceDeclaration,
+    component: () => import('@/views/MarketplaceDeclaration.vue'),
     meta: { requiresAuth: false }
   },
   {
     path: '/pack/:id',
     name: 'pack',
-    component: OrderTryPack,
+    component: () => import('@/views/OrderTryPack.vue'),
     meta: { requiresAuth: true }
   },
   {
     path: '/know-more',
     name: 'know-more',
-    component: KnowMore,
+    component: () => import('@/components/KnowMore.vue'),
     meta: { requiresAuth: false }
   },
   {
@@ -174,7 +150,7 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/nearby-shops',
     name: 'nearby-shops',
-    component: NearbyShops,
+    component: () => import('@/views/NearbyShops.vue'),
     meta: { requiresAuth: false }
   },
   {
@@ -188,7 +164,6 @@ const router = createRouter({
   routes,
 })
 
-// Auth Guard
 router.beforeEach(async (to, from, next) => {
   const { value: token } = await Preferences.get({ key: 'token' })
   const isAuth = !!token
@@ -204,10 +179,6 @@ router.beforeEach(async (to, from, next) => {
     return next()
   }
 
-  if (!isAuth && to.name !== 'login' && !hasGuestSkip) {
-    return next('/login')
-  }
-
   if (!isAuth && hasGuestSkip && isGuestBrowsingAddressPicker) {
     return next()
   }
@@ -219,7 +190,6 @@ router.beforeEach(async (to, from, next) => {
   next()
 })
 
-// ✅ GLOBAL ERROR HANDLER (prevents white screen / stuck navigation)
 router.onError((error) => {
   console.error('Router Error:', error)
 

@@ -1069,7 +1069,7 @@ onUnmounted(() => {
   padding-bottom: 12px;
   overflow: hidden;
 
-  background-image: url('/hero-bg.png');
+  background-image: url('/hero-bg-comp.png');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

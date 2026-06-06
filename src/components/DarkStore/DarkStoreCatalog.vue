@@ -78,7 +78,7 @@
       </div>
 
       <!-- One section per collection: banner + horizontal product rail -->
-      <div v-for="section in genderSections" :key="section.id" class="ds-collection">
+      <div v-for="section in visibleGenderSections" :key="section.id" class="ds-collection">
         <button type="button" class="ds-banner" @click="openCollection(section)">
           <img v-if="section.banner" :src="imageUrl(section.banner)" :alt="section.name" />
           <div v-else class="ds-banner-textonly">{{ formatShopName(section.name) }}</div>
@@ -86,7 +86,16 @@
           <span v-if="section.banner" class="ds-banner-title">{{ formatShopName(section.name) }}</span>
         </button>
 
-        <ul class="ds-rail">
+        <div v-if="section.products.length > 1" class="ds-rail-cue" aria-hidden="true">
+          <span>Swipe to see more</span>
+          <ion-icon :icon="chevronForward" />
+        </div>
+
+        <div v-if="!section.productsLoaded" class="ds-rail">
+          <div v-for="n in 4" :key="n" class="ds-skel-card"></div>
+        </div>
+
+        <ul v-else-if="section.products.length > 0" class="ds-rail">
           <VariantCard
             v-for="p in section.products"
             :key="p.id"
@@ -100,11 +109,15 @@
           </button>
         </ul>
       </div>
+
+      <div v-if="hasMoreSections" ref="loadMoreSentinel" class="ds-section-loader">
+        <span>Loading more collections</span>
+      </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { IonIcon, useIonRouter } from '@ionic/vue'
 import { chevronForward } from 'ionicons/icons'
 import VariantCard from '@/components/Store/VariantCard.vue'
@@ -132,7 +145,7 @@ type DarkStore = { id: string; name: string; logo?: string | null }
 type Collection = { id: string; name: string; image?: string | null; banner?: string | null; targetAudience?: string | null }
 type Brand = { id: string; name: string; image?: string | null; banner?: string | null; targetAudience?: string | null }
 type Cat = { id: string; name: string; image?: string | null; banner?: string | null; targetAudience?: string | null }
-type Section = Collection & { products: Variant[] }
+type Section = Collection & { products: Variant[]; productsLoaded: boolean }
 
 const props = defineProps<{ lat: number; lng: number }>()
 const router = useIonRouter()
@@ -156,9 +169,16 @@ const categories = ref<Cat[]>([])
 let brandsLoaded = false
 let categoriesLoaded = false
 
-const RAIL_LIMIT = 12
+const RAIL_LIMIT = 8
+const INITIAL_SECTION_COUNT = 2
+const SECTION_BATCH_SIZE = 2
+const visibleSectionCount = ref(INITIAL_SECTION_COUNT)
+const loadMoreSentinel = ref<HTMLElement | null>(null)
+let sectionObserver: IntersectionObserver | null = null
 
 const activeGenderLabel = computed(() => genders.find((g) => g.key === gender.value)?.label || '')
+const visibleGenderSections = computed(() => genderSections.value.slice(0, visibleSectionCount.value))
+const hasMoreSections = computed(() => visibleSectionCount.value < genderSections.value.length)
 
 // Categories scoped to the selected gender (normalize Men/Women/Girl/Boy vs men/women/girls/boys).
 const audKey = (v?: string | null) => String(v || '').toLowerCase().replace(/s$/, '')
@@ -218,11 +238,33 @@ const loadBrands = async () => {
   }
 }
 
-// Gender view = EVERY collection for the gender, each as a banner + product rail.
+const loadSectionProducts = async (start: number, end: number, seq: number) => {
+  if (!store.value?.id) return
+  const sections = genderSections.value.slice(start, end)
+  await Promise.all(
+    sections.map(async (section) => {
+      if (section.productsLoaded) return
+      try {
+        const res = await getDarkStoreProducts(props.lat, props.lng, RAIL_LIMIT, 0, { collectionId: section.id })
+        const items = (res.data?.items || []).filter(isSellable)
+        if (seq !== genderSeq) return
+        section.products = items
+      } catch {
+        if (seq !== genderSeq) return
+        section.products = []
+      } finally {
+        if (seq === genderSeq) section.productsLoaded = true
+      }
+    }),
+  )
+}
+
+// Gender view = collection banners immediately, product rails in small batches.
 const refreshGenderView = async () => {
   const seq = ++genderSeq
   preparing.value = true
   genderSections.value = []
+  visibleSectionCount.value = INITIAL_SECTION_COUNT
   try {
     await resolveStore()
     await Promise.all([loadCategories(), loadBrands()])
@@ -236,22 +278,43 @@ const refreshGenderView = async () => {
       console.error('Failed to load collections', error)
     }
 
-    const sections = await Promise.all(
-      cols.map(async (col) => {
-        try {
-          const res = await getDarkStoreProducts(props.lat, props.lng, RAIL_LIMIT, 0, { collectionId: col.id })
-          const items = (res.data?.items || []).filter(isSellable)
-          return { ...col, products: items } as Section
-        } catch {
-          return { ...col, products: [] } as Section
-        }
-      }),
-    )
     if (seq !== genderSeq) return
-    genderSections.value = sections.filter((s) => s.products.length > 0)
+    genderSections.value = cols.map((col) => ({ ...col, products: [], productsLoaded: false }))
+    visibleSectionCount.value = Math.min(INITIAL_SECTION_COUNT, genderSections.value.length)
+    await loadSectionProducts(0, visibleSectionCount.value, seq)
   } finally {
     if (seq === genderSeq) preparing.value = false
   }
+}
+
+const revealMoreSections = async () => {
+  if (!hasMoreSections.value) return
+  const seq = genderSeq
+  const start = visibleSectionCount.value
+  const end = Math.min(start + SECTION_BATCH_SIZE, genderSections.value.length)
+  visibleSectionCount.value = end
+  await loadSectionProducts(start, end, seq)
+  await nextTick()
+  setupSectionObserver()
+}
+
+const cleanupSectionObserver = () => {
+  sectionObserver?.disconnect()
+  sectionObserver = null
+}
+
+const setupSectionObserver = () => {
+  cleanupSectionObserver()
+  if (!loadMoreSentinel.value || !hasMoreSections.value || typeof IntersectionObserver === 'undefined') return
+  sectionObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        revealMoreSections()
+      }
+    },
+    { rootMargin: '360px 0px' },
+  )
+  sectionObserver.observe(loadMoreSentinel.value)
 }
 
 const selectGender = async (g: string) => {
@@ -310,6 +373,11 @@ const reloadAll = async () => {
 }
 
 onMounted(() => refreshGenderView())
+onBeforeUnmount(cleanupSectionObserver)
+
+watch([loadMoreSentinel, hasMoreSections], () => {
+  setupSectionObserver()
+}, { flush: 'post' })
 
 watch(
   () => [props.lat, props.lng],
@@ -473,8 +541,31 @@ watch(
 /* collection sections + horizontal product rail */
 .ds-collection {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 8px;
+}
+
+.ds-rail-cue {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 3px;
+  margin-top: -2px;
+  padding: 4px 8px;
+  border: 1px solid var(--markit-border);
+  border-radius: var(--markit-radius-pill);
+  background: var(--markit-surface);
+  color: var(--markit-text-muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 6px 14px rgba(20, 34, 28, 0.08);
+}
+
+.ds-rail-cue ion-icon {
+  color: var(--ion-color-primary);
+  font-size: 14px;
+  animation: ds-cue-nudge 1.25s ease-in-out infinite;
 }
 
 .ds-rail {
@@ -521,6 +612,15 @@ watch(
   padding: 8px;
   border-radius: 50%;
   border: 1px solid var(--markit-border);
+}
+
+.ds-section-loader {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  color: var(--markit-text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
 .ds-banner-skel {
@@ -690,6 +790,17 @@ watch(
 
   100% {
     background-position: -100% 0;
+  }
+}
+
+@keyframes ds-cue-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(3px);
   }
 }
 </style>

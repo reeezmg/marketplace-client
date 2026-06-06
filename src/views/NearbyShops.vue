@@ -844,7 +844,7 @@ onIonViewWillEnter(async () => {
   min-height: 260px;
   padding-bottom: 20px;
   overflow: hidden;
-  background-image: url('/hero-bg.png');
+  background-image: url('/hero-bg-comp.png');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
