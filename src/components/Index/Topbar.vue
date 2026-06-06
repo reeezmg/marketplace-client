@@ -35,6 +35,7 @@
         <input
           v-model="searchQuery"
           @input="onInput"
+          @focus="emit('focus-search')"
           type="text"
           placeholder="Search for shops..."
           class="search-input"
@@ -103,6 +104,7 @@ let timer: number | null = null
 const emit = defineEmits<{
   (e: 'search', value: string): void
   (e: 'location-change', value: Address): void
+  (e: 'focus-search'): void
 }>()
 
 // Use search store for shared search state

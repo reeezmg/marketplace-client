@@ -78,6 +78,14 @@ const router = useIonRouter();
 const companyId = route.params.companyId as string;
 const companyName = route.params.companyName;
 
+// Pre-filter seeds when navigated from the dark store (collection / brand / category).
+const qstr = (v: any) => (Array.isArray(v) ? v[0] : v || "");
+const qarr = (v: any) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
+const seedCollectionId = qstr(route.query.collectionId);
+const seedCategoryIds = qarr(route.query.categoryId);
+const seedBrandId = qstr(route.query.brandId);
+let seedApplied = false;
+
 const loading = ref(true);
 const variants = ref<CompanyVariant[]>([]);
 
@@ -116,6 +124,24 @@ onIonViewWillEnter(async () => {
       ? brandRes.data
       : brandRes || [];
 
+    // Seed category/brand chips from the dark-store deep link (once).
+    if (!seedApplied) {
+      if (seedCategoryIds.length) {
+        const matched = seedCategoryIds
+          .map((id) => categories.value.find((c: any) => c.id === id))
+          .filter(Boolean)
+          .map((c: any) => ({ ...c, type: "category" }));
+        if (matched.length) selectedCategory.value = matched;
+      }
+      if (seedBrandId) {
+        const br = brands.value.find((b: any) => b.id === seedBrandId);
+        if (br) selectedBrand.value = [{ ...br, type: "brand" }];
+      }
+      seedApplied = true;
+      if (seedCategoryIds.length || seedBrandId || seedCollectionId) {
+        streamVariants(companyId);
+      }
+    }
   } catch (err) {
     console.error("Filter fetch error:", err);
   }
@@ -230,6 +256,10 @@ async function streamVariants(cid: string) {
   selectedSize.value.forEach(s =>
     params.append("size", String(s))
   );
+
+  // Dark-store collection deep link (no chip UI for collections).
+  if (seedCollectionId)
+    params.append("collectionId", seedCollectionId);
 
   if (selectedSort.value === "Price: Low to High")
     params.append("sort", "price_low");

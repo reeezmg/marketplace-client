@@ -11,7 +11,7 @@
     </div>
 
     <!-- Image area -->
-    <div class="relative w-full aspect-[4/5] bg-gray-50 overflow-hidden">
+    <div class="variant-card-media relative w-full bg-gray-50 overflow-hidden">
       <!-- badges -->
       <div class="absolute top-3 left-3 z-20 flex flex-col gap-2">
         <Badge v-if="variant.isNew" color="primary" variant="subtle" size="sm"
@@ -29,12 +29,12 @@
       <!-- image (cover, zoom on hover) -->
       <img v-if="variant.images?.length" :src="imageUrl(variant.images[0])" @error="onError"
         :alt="`${variant.productName ?? ''} - ${variant.name}`"
-        class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+        class="variant-card-image transition-transform duration-300 group-hover:scale-105"
         loading="lazy" />
     </div>
 
     <!-- info -->
-    <div class="variant-card-body px-3 pt-2 pb-1 flex flex-col gap-1 flex-1">
+    <div class="variant-card-body px-3 py-2 flex flex-col gap-1">
       <div class="variant-title line-clamp-2">
         <span class="text-sm text-gray-500 ">
           {{ formatLabel(variant.brandName) }}
@@ -75,11 +75,11 @@
     </div>
 
     <!-- actions -->
-    <div class="flex items-center py-2 border-t border-gray-100 bg-white">
+    <div class="variant-card-actions flex items-center border-t border-gray-100 bg-white">
 
       <!-- LIKE BUTTON -->
       <button type="button"
-        class="flex-1 py-3 flex items-center justify-center gap-2 text-sm text-gray-600 hover:text-red-500 transition-colors"
+        class="flex-1 flex items-center justify-center gap-2 text-sm text-gray-600 hover:text-red-500 transition-colors"
         @click.stop="toggleLike" aria-label="like">
         <IonIcon :icon="isLiked ? heart : heartOutline" class="w-5 h-5"
           :class="isLiked ? 'text-red-500' : 'text-gray-400'" />
@@ -91,7 +91,7 @@
 
       <!-- CART BUTTON -->
       <button type="button"
-        class="flex-1 py-3 flex items-center justify-center gap-2 text-sm text-gray-600 hover:text-[#097D4C] transition-colors"
+        class="flex-1 flex items-center justify-center gap-2 text-sm text-gray-600 hover:text-[#097D4C] transition-colors"
         @click.stop="addToCart" aria-label="add to cart">
         <IonIcon :icon="cartOutline" class="w-5 h-5" />
         <span class="sr-only">add to cart</span>
@@ -321,8 +321,29 @@ async function validateAfterAdd() {
   background: var(--markit-surface);
 }
 
+.variant-card-media {
+  aspect-ratio: 1 / 1;
+}
+
+.variant-card-image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .variant-card-body {
-  gap: 6px;
+  gap: 4px;
+}
+
+.variant-card-actions {
+  min-height: 40px;
+}
+
+.variant-card-actions button {
+  min-height: 40px;
 }
 
 .variant-title {

@@ -8,9 +8,9 @@
         <div class="fixed-surface">
           <div class="fixed-search">
             <div class="fixed-topbar-host">
-              <Topbar :location="location" :collapsed="true" @search="onSearch" @location-change="onLocationChange" />
+              <Topbar :location="location" :collapsed="true" @search="onSearch" @location-change="onLocationChange" @focus-search="onSearchFocus" />
             </div>
-            <div class="fixed-filters transition-all duration-400 ease-out"
+            <div v-if="activeTab === 'nearby'" class="fixed-filters transition-all duration-400 ease-out"
               :class="showFixedFilters ? 'opacity-100 translate-y-0' : 'fixed-filters--hidden opacity-0 -translate-y-2 pointer-events-none'">
               <div class="px-4 pb-3">
                 <Category @select="subCategoryFilter = $event" :selectedCategory="selectedCategory || ''" />
@@ -34,7 +34,7 @@
 
         <div class="relative z-10 droplet-shell">
           <Topbar :location="location" :collapsed="isCollapsed" @search="onSearch"
-            @location-change="onLocationChange" />
+            @location-change="onLocationChange" @focus-search="onSearchFocus" />
         </div>
 
         <!-- Tagline + Button -->
@@ -53,8 +53,8 @@
               Try outfits at home. Pay only for what you keep.
             </p>
 
-            <div class="mt-6 flex justify-center">
-              <ion-button class="mt-4 hero-cta" color="primary" fill="solid" size="small" @click="openKnowMoreModal">
+            <div class="mt-3 flex justify-center">
+              <ion-button class="hero-cta" color="primary" fill="solid" size="small" @click="openKnowMoreModal">
                 Know more
               </ion-button>
             </div>
@@ -63,6 +63,16 @@
       </div>
 
       <div class="ion-padding content-wrap">
+        <ion-segment v-model="activeTab" class="store-tabs">
+          <ion-segment-button value="darkstore">
+            <ion-label>Markit</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="nearby">
+            <ion-label>Local store</ion-label>
+          </ion-segment-button>
+        </ion-segment>
+
+        <div v-show="activeTab === 'nearby'">
         <!-- Category Buttons -->
         <div class="transition-all duration-300"
           :class="hideGender ? 'opacity-0 -translate-y-3 pointer-events-none' : 'opacity-100'">
@@ -152,6 +162,14 @@
           </div>
         </div>
 
+        </div>
+
+        <DarkStoreCatalog
+          v-if="activeTab === 'darkstore'"
+          :lat="location.lat"
+          :lng="location.lng"
+        />
+
         <!-- ✅ Floating Try & Pay Banner (Swipe + Drag) -->
         <div v-if="activePackList.length"
           class=" fixed bottom-[65px] left-0 right-0 bg-black text-white z-50 m-2 rounded-2xl select-none">
@@ -204,14 +222,20 @@ import {
   IonFooter,
   IonButton,
   IonContent,
+  IonLabel,
+  IonSegment,
+  IonSegmentButton,
   IonSpinner,
   onIonViewWillEnter,
   alertController,
+  modalController,
 } from '@ionic/vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useIonRouter } from '@ionic/vue'
 import Topbar from '@/components/Index/Topbar.vue'
 import ShopCard from '@/components/Index/ShopCard.vue'
+import DarkStoreCatalog from '@/components/DarkStore/DarkStoreCatalog.vue'
+import DarkStoreSearchModal from '@/components/DarkStore/DarkStoreSearchModal.vue'
 import Category from '@/components/Store/Category.vue'
 import { categories as allSubCategories } from '@/components/Store/utils/category'
 import TabsPage from './TabsPage.vue'
@@ -250,6 +274,26 @@ const { setLocation } = useLocationStore()
 const shops = ref<any[]>([])
 const loading = ref(true)
 const searchTerm = ref('')
+const activeTab = ref<'nearby' | 'darkstore'>('darkstore')
+const searchModalOpen = ref(false)
+
+// On the Dark store tab, tapping the search bar opens the dark-store search modal
+// (skipp-style suggestions + product results) instead of inline shop filtering.
+const onSearchFocus = async () => {
+  if (activeTab.value !== 'darkstore' || searchModalOpen.value) return
+  searchModalOpen.value = true
+  // drop focus on the underlying input so its keyboard doesn't linger
+  ;(document.activeElement as HTMLElement | null)?.blur?.()
+  const modal = await modalController.create({
+    component: DarkStoreSearchModal,
+    cssClass: 'dark-store-search-modal',
+    componentProps: { lat: location.value.lat, lng: location.value.lng },
+  })
+  modal.onDidDismiss().then(() => {
+    searchModalOpen.value = false
+  })
+  await modal.present()
+}
 type SubcategoryProduct = {
   id: string
   name?: string
@@ -1021,8 +1065,8 @@ onUnmounted(() => {
 .hero-header {
   position: relative;
   z-index: 40;
-  min-height: 260px;
-  padding-bottom: 20px;
+  min-height: 210px;
+  padding-bottom: 12px;
   overflow: hidden;
 
   background-image: url('/hero-bg.png');
@@ -1047,14 +1091,14 @@ onUnmounted(() => {
 .hero-copy {
   position: relative;
   z-index: 2;
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .hero-title {
-  font-size: 1.7rem;
-  line-height: 1.15;
+  font-size: 1.45rem;
+  line-height: 1.08;
   font-weight: 700;
-  letter-spacing: 0.2px;
+  letter-spacing: 0;
 }
 
 .hero-subtitle {
@@ -1066,15 +1110,16 @@ onUnmounted(() => {
 
 .hero-cta {
   --border-radius: var(--markit-btn-radius);
-  --padding-start: 24px;
-  --padding-end: 24px;
-  --padding-top: 10px;
-  --padding-bottom: 10px;
+  --padding-start: 20px;
+  --padding-end: 20px;
+  --padding-top: 7px;
+  --padding-bottom: 7px;
   --background: var(--ion-color-primary);
   --box-shadow: none;
-  font-size: 0.96rem;
+  min-height: 32px;
+  font-size: 0.9rem;
   font-weight: 600;
-  letter-spacing: 0.2px;
+  letter-spacing: 0;
 }
 
 .hero-heading-text {
@@ -1110,6 +1155,43 @@ onUnmounted(() => {
   padding-bottom: calc(88px + var(--markit-bottom-inset));
   max-width: 980px;
   margin: 0 auto;
+}
+
+.store-tabs {
+  margin: 2px 0 12px;
+  padding: 4px;
+  border: 1px solid var(--markit-glass-border);
+  border-radius: var(--markit-radius-pill);
+  --background: var(--markit-glass-surface);
+  background: var(--markit-glass-surface);
+  box-shadow: inset 0 1px 0 var(--markit-glass-highlight), var(--markit-glass-shadow);
+  backdrop-filter: blur(var(--markit-glass-blur)) saturate(var(--markit-glass-saturation));
+  -webkit-backdrop-filter: blur(var(--markit-glass-blur)) saturate(var(--markit-glass-saturation));
+}
+
+.store-tabs ion-segment-button {
+  --border-radius: var(--markit-radius-pill);
+  --indicator-color: transparent;
+  --background: transparent;
+  --background-hover: transparent;
+  --color: #2d5444;
+  --color-checked: #f8fffb;
+  --background-checked: var(--ion-color-primary);
+  min-height: 36px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.store-tabs ion-segment-button.segment-button-checked {
+  box-shadow: inset 0 1px 0 var(--markit-glass-highlight), 0 8px 14px rgba(20, 34, 28, 0.12);
+}
+
+/* remove the default selected-tab underline/indicator */
+.store-tabs ion-segment-button::part(indicator),
+.store-tabs ion-segment-button::part(indicator-background) {
+  display: none;
 }
 
 .shop-pack-banner {
@@ -1308,40 +1390,40 @@ onUnmounted(() => {
 
 .hero-main {
   text-align: center;
-  line-height: 1.1;
-  letter-spacing: -0.5px;
+  line-height: 1.04;
+  letter-spacing: 0;
   text-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 .hero-small {
   display: block;
-  font-size: 28px;
+  font-size: 23px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.9);
 }
 
 .hero-big {
   display: block;
-  font-size: 40px;
+  font-size: 34px;
   font-weight: 800;
-  margin-top: 4px;
+  margin-top: 2px;
   color: #ffffff;
 }
 
 .hero-tagline {
-  margin-top: 14px;
-  font-size: 14px;
+  margin-top: 8px;
+  font-size: 13px;
   color: rgba(255, 255, 255, 0.75);
   text-align: center;
 }
 
 @media (min-width: 768px) {
   .hero-small {
-    font-size: 34px;
+    font-size: 28px;
   }
 
   .hero-big {
-    font-size: 52px;
+    font-size: 42px;
   }
 }
 

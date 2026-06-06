@@ -20,6 +20,37 @@ export const getAllBrands = (companyId) => api.get(`/products/brands/${companyId
 
 export const getAllShop = (lat, lng) => api.get(`/shops?lat=${lat}&lng=${lng}`);
 
+export const getDarkStoreProducts = (
+  lat,
+  lng,
+  limit = 20,
+  offset = 0,
+  filters: { collectionId?: string; categoryId?: string; brandId?: string } = {},
+) => {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lng: String(lng),
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (filters.collectionId) params.append('collectionId', filters.collectionId);
+  if (filters.categoryId) params.append('categoryId', filters.categoryId);
+  if (filters.brandId) params.append('brandId', filters.brandId);
+  return api.get(`/products/darkstore?${params.toString()}`);
+};
+
+// Collections for a dark store (gender tabs). targetAudience: men|women|girls|boys
+export const getDarkStoreCollections = (companyId, targetAudience?) =>
+  api.get(
+    `/products/collections/${companyId}${targetAudience ? `?targetAudience=${targetAudience}` : ''}`,
+  );
+
+// Search a company's products by text. Returns NDJSON as raw text (parse lines).
+export const searchCompanyProducts = (companyId, q) =>
+  api.get(`/products/company/${companyId}?search=${encodeURIComponent(q)}`, {
+    responseType: 'text',
+  });
+
 export const getNearbyShop = (home, shops) =>
   api.post('/shops/nearby-route-shops', {
     home,   // { lat, lng }
